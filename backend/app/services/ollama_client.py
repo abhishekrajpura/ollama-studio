@@ -89,6 +89,7 @@ class OllamaClient:
                         "quantization": details.get("quantization_level"),
                         "context_length": info.get("context_length"),
                         "supports_vision": info.get("supports_vision", False),
+                        "is_embedding": info.get("is_embedding", False),
                     }
                 )
             return enriched
@@ -102,10 +103,14 @@ class OllamaClient:
             resp.raise_for_status()
             return self._parse_show(name, resp.json())
         except httpx.HTTPError:
-            return {"context_length": None, "supports_vision": self._name_is_vision(name)}
+            return {
+                "context_length": None,
+                "supports_vision": self._name_is_vision(name),
+                "is_embedding": self._name_is_embedding(name),
+            }
 
     def _parse_show(self, name: str, data: dict[str, Any]) -> dict[str, Any]:
-        """Extract context length + vision capability from an /api/show payload."""
+        """Extract context length, vision, and embedding-only info from /api/show."""
         model_info = data.get("model_info", {}) or {}
         context_length = None
         for key, value in model_info.items():
@@ -113,20 +118,38 @@ class OllamaClient:
                 context_length = value
                 break
 
-        capabilities = data.get("capabilities", []) or []
+        capabilities = [c.lower() for c in (data.get("capabilities", []) or [])]
         details = data.get("details", {}) or {}
         families = details.get("families") or []
         supports_vision = (
-            "vision" in [c.lower() for c in capabilities]
+            "vision" in capabilities
             or self._name_is_vision(name)
             or any(self._name_is_vision(f) for f in families)
         )
-        return {"context_length": context_length, "supports_vision": supports_vision}
+        # Embedding-only models can't do /api/chat. Ollama reports "embedding"
+        # in capabilities (and never "completion"); fall back to name matching
+        # for older Ollama versions that don't populate capabilities.
+        if capabilities:
+            is_embedding = "completion" not in capabilities and (
+                "embedding" in capabilities or self._name_is_embedding(name)
+            )
+        else:
+            is_embedding = self._name_is_embedding(name)
+        return {
+            "context_length": context_length,
+            "supports_vision": supports_vision,
+            "is_embedding": is_embedding,
+        }
 
     @staticmethod
     def _name_is_vision(text: str) -> bool:
         low = (text or "").lower()
         return any(hint in low for hint in _VISION_HINTS)
+
+    @staticmethod
+    def _name_is_embedding(text: str) -> bool:
+        low = (text or "").lower()
+        return any(hint in low for hint in ("embed", "bge-", "gte-", "e5-", "minilm"))
 
     async def show(self, name: str) -> dict[str, Any]:
         async with httpx.AsyncClient(timeout=30.0) as client:

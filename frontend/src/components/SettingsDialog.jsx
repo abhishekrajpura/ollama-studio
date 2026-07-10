@@ -46,11 +46,13 @@ export default function SettingsDialog() {
               className="w-full rounded-lg border border-border bg-panel px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-accent"
             >
               <option value="">— none —</option>
-              {models.map((m) => (
-                <option key={m.name} value={m.name}>
-                  {m.name}
-                </option>
-              ))}
+              {models
+                .filter((m) => !m.is_embedding)
+                .map((m) => (
+                  <option key={m.name} value={m.name}>
+                    {m.name}
+                  </option>
+                ))}
             </select>
           </Field>
 

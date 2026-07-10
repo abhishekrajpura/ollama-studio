@@ -76,9 +76,14 @@ export const useStore = create((set, get) => ({
       const { models } = await api.listModels();
       set({ models, ollamaOnline: true });
       const { selectedModel, settings } = get();
-      if (!selectedModel && models.length) {
+      // Embedding-only models (e.g. nomic-embed-text) can't chat — never
+      // auto-select one, and correct the selection if one is somehow active.
+      const chatModels = models.filter((m) => !m.is_embedding);
+      const current = models.find((m) => m.name === selectedModel);
+      const needsPick = !selectedModel || !current || current.is_embedding;
+      if (needsPick && chatModels.length) {
         const preferred =
-          models.find((m) => m.name === settings.default_model) || models[0];
+          chatModels.find((m) => m.name === settings.default_model) || chatModels[0];
         set({ selectedModel: preferred.name });
       }
     } catch {

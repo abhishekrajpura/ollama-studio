@@ -61,6 +61,44 @@ def test_parse_show_detects_vision_capability():
     assert parsed["supports_vision"] is True
 
 
+@pytest.mark.parametrize(
+    "name,expected",
+    [
+        ("nomic-embed-text:latest", True),
+        ("mxbai-embed-large", True),
+        ("bge-m3", True),
+        ("llama3.2:latest", False),
+        ("qwen2.5vl:7b", False),
+    ],
+)
+def test_name_is_embedding(name, expected):
+    assert OllamaClient._name_is_embedding(name) is expected
+
+
+def test_parse_show_flags_embedding_only_model():
+    """A model reporting 'embedding' but not 'completion' is embedding-only."""
+    client = OllamaClient()
+    data = {
+        "model_info": {"nomic-bert.context_length": 2048},
+        "capabilities": ["embedding"],
+        "details": {"families": ["nomic-bert"]},
+    }
+    parsed = client._parse_show("nomic-embed-text", data)
+    assert parsed["is_embedding"] is True
+    assert parsed["supports_vision"] is False
+
+
+def test_parse_show_chat_model_is_not_embedding():
+    client = OllamaClient()
+    data = {
+        "model_info": {"llama.context_length": 8192},
+        "capabilities": ["completion"],
+        "details": {"families": ["llama"]},
+    }
+    parsed = client._parse_show("llama3.2", data)
+    assert parsed["is_embedding"] is False
+
+
 def test_base_url_is_normalised():
     assert OllamaClient("http://x:11434/").base_url == "http://x:11434"
 

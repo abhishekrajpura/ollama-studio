@@ -22,6 +22,8 @@ export default function ModelSelector() {
   }, []);
 
   const current = models.find((m) => m.name === selectedModel);
+  // Embedding-only models can't chat, so they're not offered as chat models.
+  const chatModels = models.filter((m) => !m.is_embedding);
 
   async function handleRefresh(e) {
     e.stopPropagation();
@@ -47,7 +49,7 @@ export default function ModelSelector() {
         <div className="absolute z-30 mt-2 max-h-[70vh] w-80 overflow-y-auto rounded-xl border border-border bg-elevated p-1.5 shadow-2xl">
           <div className="flex items-center justify-between px-2 py-1.5">
             <span className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
-              {models.length} model{models.length === 1 ? '' : 's'}
+              {chatModels.length} chat model{chatModels.length === 1 ? '' : 's'}
             </span>
             <button
               onClick={handleRefresh}
@@ -58,14 +60,15 @@ export default function ModelSelector() {
             </button>
           </div>
 
-          {models.length === 0 && (
+          {chatModels.length === 0 && (
             <p className="px-3 py-4 text-sm text-neutral-500">
-              No models found. Pull one with{' '}
+              No chat models found. Pull one with{' '}
               <code className="text-accent">ollama pull llama3.2</code>.
+              {models.length > 0 && ' (Embedding models can’t chat.)'}
             </p>
           )}
 
-          {models.map((m) => (
+          {chatModels.map((m) => (
             <button
               key={m.name}
               onClick={() => {
