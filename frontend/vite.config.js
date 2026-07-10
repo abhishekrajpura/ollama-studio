@@ -9,7 +9,9 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        // 127.0.0.1 (not localhost) avoids Node resolving to IPv6 ::1, where
+        // the uvicorn backend isn't listening.
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
     },

@@ -24,7 +24,9 @@ class Settings(BaseSettings):
     )
 
     # --- Ollama ---
-    ollama_base_url: str = "http://localhost:11434"
+    # Use 127.0.0.1 (not "localhost"): on macOS "localhost" can resolve to the
+    # IPv6 ::1 first, where Ollama isn't listening, causing connection hangs.
+    ollama_base_url: str = "http://127.0.0.1:11434"
     embedding_model: str = "nomic-embed-text"
 
     # --- Storage ---

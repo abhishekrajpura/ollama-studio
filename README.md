@@ -147,7 +147,7 @@ Backend settings live in `backend/.env` (see `.env.example`):
 
 | Variable          | Default                  | Purpose                              |
 | ----------------- | ------------------------ | ------------------------------------ |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Local Ollama server                  |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Local Ollama server (use 127.0.0.1)  |
 | `EMBEDDING_MODEL` | `nomic-embed-text`       | Model used for RAG embeddings        |
 | `DATA_DIR`        | `./data`                 | SQLite db, Chroma store, uploads     |
 | `CORS_ORIGINS`    | `http://localhost:5173`  | Allowed frontend origins             |
@@ -215,7 +215,8 @@ store, and reset all state between tests — they never touch your real data.
 ## Troubleshooting
 
 - **"Ollama offline"** — ensure `ollama serve` is running and `OLLAMA_BASE_URL`
-  is correct.
+  is correct. On macOS, use `127.0.0.1` rather than `localhost`: `localhost` can
+  resolve to IPv6 `::1`, where Ollama isn't listening, causing timeouts.
 - **RAG returns nothing / embedding errors** — pull the embedding model:
   `ollama pull nomic-embed-text`.
 - **OCR unavailable** — install Tesseract (and poppler for scanned PDFs) as
