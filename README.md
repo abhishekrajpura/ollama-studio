@@ -72,7 +72,7 @@ React 18 · Vite · Tailwind · Zustand · react-markdown.
 ## Prerequisites
 
 1. **[Ollama](https://ollama.com)** installed and running (`ollama serve`).
-2. **Python 3.10+** and **Node.js 18+**.
+2. **Python 3.11+** and **Node.js 18+**.
 3. At least one chat model and the embedding model:
 
    ```bash
