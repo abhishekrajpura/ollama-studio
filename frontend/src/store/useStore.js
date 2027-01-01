@@ -219,14 +219,33 @@ export const useStore = create((set, get) => ({
   /** Edit a previous user prompt, then re-run from that point. */
   async editMessage(messageId, newContent) {
     const { currentId, isStreaming } = get();
-    if (isStreaming || !currentId) return;
+    if (isStreaming || !currentId || !get().selectedModel) return;
     await api.editMessage(currentId, messageId, newContent);
-    // Reload truncated history, then send the edited prompt again.
+    // Reload the shortened history, then answer the edited prompt in place, so
+    // it is stored once and keeps its images.
     const conv = await api.getConversation(currentId);
-    // Drop the edited user message (last one) — sendMessage re-adds it.
-    const trimmed = conv.messages.filter((m) => m.id !== messageId);
-    set({ messages: trimmed });
-    await get().sendMessage(newContent, []);
+    const { selectedModel, settings } = get();
+    const tempAssistant = {
+      id: `tmp-asst-${Date.now()}`,
+      role: 'assistant',
+      content: '',
+      model: selectedModel,
+      citations: [],
+      images: [],
+    };
+    set({
+      messages: [...conv.messages, tempAssistant],
+      isStreaming: true,
+      streamingId: tempAssistant.id,
+    });
+    await get()._runStream({
+      conversation_id: currentId,
+      model: selectedModel,
+      options: settings,
+      use_rag: settings.use_rag,
+      rag_top_k: settings.rag_top_k,
+      regenerate_message_id: messageId,
+    });
   },
 
   /** Shared streaming runner used by send / regenerate. */
@@ -238,14 +257,22 @@ export const useStore = create((set, get) => ({
       body,
       {
         onMeta: (event) => {
-          // Swap temp assistant id for the real one and attach citations.
+          // Swap the temp ids for the real ones and attach citations.
+          const { messages, streamingId, currentId } = get();
+          const at = messages.findIndex((m) => m.id === streamingId);
           set({
-            messages: get().messages.map((m) =>
-              m.id === get().streamingId
-                ? { ...m, id: event.message_id, citations: event.citations || [] }
-                : m
-            ),
+            messages: messages.map((m, i) => {
+              if (i === at) {
+                return { ...m, id: event.message_id, citations: event.citations || [] };
+              }
+              if (i === at - 1 && event.user_message_id) {
+                return { ...m, id: event.user_message_id };
+              }
+              return m;
+            }),
             streamingId: event.message_id,
+            // at === -1: the user has moved to another chat, so leave them there.
+            currentId: at === -1 ? currentId : event.conversation_id,
           });
         },
         onToken: (token) => {
@@ -281,12 +308,14 @@ export const useStore = create((set, get) => ({
   _finishStream() {
     set({ isStreaming: false, streamingId: null });
     abortController = null;
-    // Sync sidebar (title/order) and, for brand-new chats, adopt the real id.
+    // Sync sidebar (title/order).
     get().refreshConversations();
-    if (!get().currentId) {
-      // Find the newest conversation and switch to it silently.
+    // Stopped before the server sent the new chat's id: adopt the newest one.
+    // An empty screen means "New chat" was clicked, so there is nothing to adopt.
+    const needsId = () => !get().currentId && get().messages.length > 0;
+    if (needsId()) {
       api.listConversations().then((convs) => {
-        if (convs.length) set({ currentId: convs[0].id });
+        if (convs.length && needsId()) set({ currentId: convs[0].id });
       });
     }
   },

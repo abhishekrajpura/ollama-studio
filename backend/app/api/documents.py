@@ -42,15 +42,18 @@ async def upload_documents(
     db: Session = Depends(get_db),
 ) -> list[Document]:
     """Upload one or more files and kick off background indexing for each."""
-    created: list[Document] = []
+    # Check every size before saving anything: an error part-way through would
+    # drop the background tasks and leave earlier files "pending" for good.
     for upload in files:
-        data = await upload.read()
-        if len(data) > _MAX_BYTES:
+        if (upload.size or 0) > _MAX_BYTES:
             raise HTTPException(
                 status_code=413,
                 detail=f"'{upload.filename}' exceeds the {_MAX_BYTES // (1024*1024)}MB limit.",
             )
 
+    created: list[Document] = []
+    for upload in files:
+        data = await upload.read()
         file_type = dp.detect_file_type(upload.filename or "file.txt")
         stored_name = f"{uuid.uuid4()}_{Path(upload.filename or 'file').name}"
         stored_path = settings.uploads_dir / stored_name
@@ -112,12 +115,17 @@ def delete_document(document_id: str, db: Session = Depends(get_db)) -> dict:
     if doc is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    # Remove vectors, stored file, and DB rows.
-    VectorStore().delete_document(document_id)
-    try:
-        Path(doc.stored_path).unlink(missing_ok=True)
-    except OSError:
-        pass
+    if doc.status in {"pending", "processing"}:
+        indexer.request_cancel(document_id)
+
+    # Remove the DB rows first: an indexer still running then sees the document
+    # is gone and clears any vectors it adds after the delete below.
+    stored_path = Path(doc.stored_path)
     db.delete(doc)
     db.commit()
+    VectorStore().delete_document(document_id)
+    try:
+        stored_path.unlink(missing_ok=True)
+    except OSError:
+        pass
     return {"deleted": document_id}

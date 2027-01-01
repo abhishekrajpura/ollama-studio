@@ -53,7 +53,8 @@ class ChatRequest(BaseModel):
     options: GenerationOptions = Field(default_factory=GenerationOptions)
     use_rag: bool = True
     rag_top_k: int = 4
-    # When regenerating, the id of the assistant message to replace.
+    # When regenerating, the assistant message to replace, or the (edited) user
+    # message to answer again.
     regenerate_message_id: str | None = None
 
 

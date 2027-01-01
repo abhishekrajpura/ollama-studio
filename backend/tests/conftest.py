@@ -149,5 +149,6 @@ def client(fake_ollama):
 
     from app.main import app
 
-    with TestClient(app) as c:
+    # The app only answers to loopback host names, as in real use.
+    with TestClient(app, base_url="http://localhost:8000") as c:
         yield c

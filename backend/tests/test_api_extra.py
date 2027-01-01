@@ -4,6 +4,7 @@ model metadata, and message serialization (images + citations).
 """
 
 import io
+import json
 
 import pytest
 
@@ -179,3 +180,53 @@ def test_citations_persist_and_deserialize(client, db):
     assert assistant["citations"]
     assert assistant["citations"][0]["document"] == "terms.pdf"
     assert assistant["citations"][0]["page"] == 5
+
+
+def test_oversize_file_rejects_the_batch_before_saving_any(client, monkeypatch):
+    from app.api import documents
+
+    monkeypatch.setattr(documents, "_MAX_BYTES", 10)
+    r = client.post(
+        "/api/documents/upload",
+        files=[
+            ("files", ("ok.txt", b"small", "text/plain")),
+            ("files", ("big.txt", b"x" * 11, "text/plain")),
+        ],
+    )
+    assert r.status_code == 413
+    assert "big.txt" in r.json()["detail"]
+    assert client.get("/api/documents").json() == []
+
+
+def _chat(client, **body):
+    r = client.post("/api/chat", json={"model": "llama3.2:latest", "use_rag": False, **body})
+    return [json.loads(l[5:]) for l in r.text.splitlines() if l.startswith("data:")][0]
+
+
+def test_meta_event_carries_the_user_message_id(client):
+    meta = _chat(client, content="hello")
+    conv = client.get(f"/api/conversations/{meta['conversation_id']}").json()
+    assert meta["user_message_id"] == conv["messages"][0]["id"]
+
+
+def test_answering_an_edited_prompt_keeps_one_copy_and_its_image(client):
+    image = {"data_base64": "aGk=", "mime_type": "image/png"}
+    meta = _chat(client, content="original", images=[image])
+    cid, user_id = meta["conversation_id"], meta["user_message_id"]
+    client.put(f"/api/conversations/{cid}/messages/{user_id}", json={"content": "edited"})
+
+    _chat(client, conversation_id=cid, regenerate_message_id=user_id)
+
+    messages = client.get(f"/api/conversations/{cid}").json()["messages"]
+    assert [(m["role"], m["content"]) for m in messages] == [
+        ("user", "edited"),
+        ("assistant", "Hello, world!"),
+    ]
+    assert len(messages[0]["images"]) == 1
+
+
+def test_replying_in_an_old_chat_moves_it_to_the_top(client):
+    old = _chat(client, content="old chat")["conversation_id"]
+    _chat(client, content="newer chat")
+    _chat(client, conversation_id=old, content="back again", model="llama3.2:latest")
+    assert client.get("/api/conversations").json()[0]["id"] == old

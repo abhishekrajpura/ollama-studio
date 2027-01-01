@@ -82,12 +82,8 @@ export default function SettingsDialog() {
             </Field>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <Toggle label="Streaming" checked={local.stream}
-              onChange={(v) => set('stream', v)} />
-            <Toggle label="Use RAG" checked={local.use_rag}
-              onChange={(v) => set('use_rag', v)} />
-          </div>
+          <Toggle label="Use RAG" checked={local.use_rag}
+            onChange={(v) => set('use_rag', v)} />
 
           <Field label={`Retrieved chunks (RAG top-k): ${local.rag_top_k}`}>
             <input

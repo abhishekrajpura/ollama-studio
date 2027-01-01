@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -49,6 +50,12 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         """CORS origins as a clean list."""
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def trusted_hosts(self) -> list[str]:
+        """Host names the API answers to: this computer, plus any in CORS_ORIGINS."""
+        configured = (urlsplit(o).hostname for o in self.cors_origin_list)
+        return sorted({"localhost", "127.0.0.1", *(h for h in configured if h)})
 
     @property
     def db_path(self) -> Path:

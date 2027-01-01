@@ -10,9 +10,12 @@ routers. Run locally with:
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api import chat, conversations, documents, models, search, settings
 from app.config import get_settings
@@ -42,6 +45,26 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# The Host check stops a website from reaching the API by pointing its own
+# domain name at 127.0.0.1.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=app_settings.trusted_hosts)
+
+
+@app.middleware("http")
+async def refuse_other_websites(request: Request, call_next):
+    """
+    Refuse changes sent by pages from other websites.
+
+    CORS only stops them reading the reply; a plain form upload would still be
+    saved. Requests without an Origin (curl, scripts) are not from a web page.
+    """
+    origin = request.headers.get("origin")
+    if origin is not None and request.method not in {"GET", "HEAD", "OPTIONS"}:
+        if urlsplit(origin).hostname not in app_settings.trusted_hosts:
+            return JSONResponse({"detail": "Origin not allowed"}, status_code=403)
+    return await call_next(request)
+
 
 # Register routers.
 app.include_router(models.router)

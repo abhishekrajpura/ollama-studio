@@ -50,8 +50,11 @@ export const api = {
   listDocuments: () => request('/api/documents'),
   ocrStatus: () => request('/api/documents/ocr-status'),
   uploadDocuments: (formData) =>
-    fetch('/api/documents/upload', { method: 'POST', body: formData }).then((r) => {
-      if (!r.ok) throw new Error('Upload failed');
+    fetch('/api/documents/upload', { method: 'POST', body: formData }).then(async (r) => {
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({}));
+        throw new Error(typeof body.detail === 'string' ? body.detail : 'Upload failed');
+      }
       return r.json();
     }),
   cancelIndexing: (id) =>

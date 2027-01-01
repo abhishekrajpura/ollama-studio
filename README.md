@@ -29,7 +29,7 @@ Everything runs on your machine. **No cloud services. No telemetry.**
   (SQLite + ChromaDB); global search (⌘K) spans chats, messages, documents, and
   OCR text.
 - **Settings** — temperature, top-p, top-k, max tokens, context window, system
-  prompt, streaming toggle, and RAG depth — all persisted.
+  prompt, and RAG depth — all persisted.
 - **Performance** — streamed responses, background indexing with progress bars,
   cancellable indexing, async processing, large-file support.
 
@@ -85,9 +85,9 @@ React 18 · Vite · Tailwind · Zustand · react-markdown.
 
    | OS            | Install                                                        |
    | ------------- | ------------------------------------------------------------- |
-   | macOS         | `brew install tesseract poppler`                              |
-   | Debian/Ubuntu | `sudo apt-get install tesseract-ocr poppler-utils`            |
-   | Windows       | Install the UB-Mannheim Tesseract build + poppler; add to PATH |
+   | macOS         | `brew install tesseract`                                      |
+   | Debian/Ubuntu | `sudo apt-get install tesseract-ocr`                          |
+   | Windows       | Install the UB-Mannheim Tesseract build; add to PATH          |
 
    Without Tesseract, everything works except OCR of scanned PDFs/images.
 
@@ -150,7 +150,7 @@ Backend settings live in `backend/.env` (see `.env.example`):
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Local Ollama server (use 127.0.0.1)  |
 | `EMBEDDING_MODEL` | `nomic-embed-text`       | Model used for RAG embeddings        |
 | `DATA_DIR`        | `./data`                 | SQLite db, Chroma store, uploads     |
-| `CORS_ORIGINS`    | `http://localhost:5173`  | Allowed frontend origins             |
+| `CORS_ORIGINS`    | `http://localhost:5173`  | Allowed frontend origins. The API only answers to `localhost`, `127.0.0.1` and the host names listed here |
 | `OCR_LANGUAGES`   | `eng`                    | Tesseract language(s), e.g. `eng+fra`|
 | `CHUNK_SIZE`      | `1000`                   | Target characters per chunk          |
 | `CHUNK_OVERLAP`   | `150`                    | Overlap between chunks               |
@@ -219,7 +219,7 @@ store, and reset all state between tests — they never touch your real data.
   resolve to IPv6 `::1`, where Ollama isn't listening, causing timeouts.
 - **RAG returns nothing / embedding errors** — pull the embedding model:
   `ollama pull nomic-embed-text`.
-- **OCR unavailable** — install Tesseract (and poppler for scanned PDFs) as
+- **OCR unavailable** — install Tesseract as
   above; check the **Files** tab banner.
 - **Images ignored** — the selected model isn't vision-capable; switch to a
   model showing the 👁 badge (e.g. `llama3.2-vision`, `llava`).

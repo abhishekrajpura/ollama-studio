@@ -10,7 +10,8 @@ Flow for POST /api/chat:
      assistant message (even if the client disconnects / hits "Stop").
 
 SSE event shapes (each a JSON object on a `data:` line):
-  {"type":"meta", "conversation_id":..., "message_id":..., "citations":[...]}
+  {"type":"meta", "conversation_id":..., "message_id":..., "user_message_id":...,
+   "citations":[...]}
   {"type":"token","content":"..."}
   {"type":"done"}
   {"type":"error","detail":"..."}
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncGenerator
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
@@ -79,9 +81,11 @@ async def chat(body: ChatRequest, db: Session = Depends(get_db)) -> StreamingRes
     conv.model = body.model
 
     # 2. New user turn OR regeneration -------------------------------------- #
+    user_message_id: str | None = None
     if body.regenerate_message_id:
-        # Remove the target assistant message and anything after it, then
-        # regenerate from the preceding user turn.
+        # Target is an assistant reply: remove it and anything after it, then
+        # answer the preceding user turn again. Target is a user turn (just
+        # edited): keep it, with its images, and answer it.
         target = db.get(Message, body.regenerate_message_id)
         if target is not None:
             later = db.scalars(
@@ -91,6 +95,8 @@ async def chat(body: ChatRequest, db: Session = Depends(get_db)) -> StreamingRes
                 )
             )
             for m in later:
+                if m is target and target.role == "user":
+                    continue
                 db.delete(m)
             db.commit()
         query_text = _last_user_text(db, conv.id)
@@ -112,6 +118,7 @@ async def chat(body: ChatRequest, db: Session = Depends(get_db)) -> StreamingRes
         if conv.title == "New chat" and body.content.strip():
             conv.title = body.content.strip()[:60]
         db.commit()
+        user_message_id = user_msg.id
         query_text = body.content
 
     # 3. RAG retrieval ------------------------------------------------------- #
@@ -160,6 +167,7 @@ async def chat(body: ChatRequest, db: Session = Depends(get_db)) -> StreamingRes
                 "type": "meta",
                 "conversation_id": conversation_id,
                 "message_id": assistant_id,
+                "user_message_id": user_message_id,
                 "citations": [c.model_dump() for c in citations],
             }
         )
@@ -201,7 +209,7 @@ def _persist_assistant(message_id: str, content: str) -> None:
             conv = db.get(Conversation, msg.conversation_id)
             if conv is not None:
                 # Touch updated_at so the sidebar re-sorts.
-                conv.title = conv.title
+                conv.updated_at = datetime.now(timezone.utc)
             db.commit()
     finally:
         db.close()

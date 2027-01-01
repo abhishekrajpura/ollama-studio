@@ -26,13 +26,17 @@ export default function FileManager() {
 
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const fileInput = useRef(null);
 
   async function handleFiles(files) {
     if (!files?.length) return;
     setUploading(true);
+    setUploadError('');
     try {
       await uploadFiles(files);
+    } catch (err) {
+      setUploadError(err.message);
     } finally {
       setUploading(false);
     }
@@ -53,6 +57,12 @@ export default function FileManager() {
             </span>
           )}
         </p>
+
+        {uploadError && (
+          <p role="alert" className="mt-4 text-sm text-red-400">
+            Upload failed: {uploadError}
+          </p>
+        )}
 
         {/* upload zone */}
         <div
